@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
 """获取单只 ETF/标的 的日线、成交与筹码分布。支持多数据源：东方财富(em)、新浪(sina)、腾讯(tx)。"""
+import logging
 import time
 from datetime import datetime, timedelta
 from typing import Optional
 
 import akshare as ak
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_SYMBOL = "510300"
 FETCH_MAX_RETRIES = 3
@@ -171,6 +174,8 @@ def get_etf_daily(
         target_date = datetime.now()
     source = (source or "em").strip().lower()
     is_etf = _is_etf_symbol(symbol)
+    date_str = target_date.strftime("%Y-%m-%d")
+    logger.info("  [日线] 请求 标的=%s 日期=%s 数据源=%s 类型=%s", symbol, date_str, source, "ETF" if is_etf else "A股")
     row = pd.DataFrame()
 
     for attempt in range(FETCH_MAX_RETRIES):
@@ -190,10 +195,15 @@ def get_etf_daily(
                     row = _get_daily_em_stock(symbol, target_date)
             break
         except Exception as e:
+            logger.warning("  [日线] 重试 %d/%d 标的=%s: %s", attempt + 1, FETCH_MAX_RETRIES, symbol, e)
             if attempt == FETCH_MAX_RETRIES - 1:
                 raise e
             time.sleep(FETCH_RETRY_DELAY)
 
+    if row.empty:
+        logger.warning("  [日线] 无数据 标的=%s 日期=%s", symbol, date_str)
+    else:
+        logger.info("  [日线] 取到 标的=%s 行日期=%s", symbol, row.iloc[0].get("日期", ""))
     return row
 
 
@@ -284,6 +294,7 @@ def get_etf_info(
     try:
         daily = get_etf_daily(symbol, target_date, source=source)
     except Exception as e:
+        logger.warning("  [日线] 异常 标的=%s 错误=%s", symbol, e)
         return {
             "标的代码": symbol,
             "日期": target_date.strftime("%Y-%m-%d"),
@@ -295,6 +306,7 @@ def get_etf_info(
         }
 
     if daily.empty:
+        logger.warning("  [日线] 为空 标的=%s 日期=%s", symbol, target_date.strftime("%Y-%m-%d"))
         return {
             "标的代码": symbol,
             "日期": target_date.strftime("%Y-%m-%d"),

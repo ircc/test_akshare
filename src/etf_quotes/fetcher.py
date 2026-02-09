@@ -176,8 +176,11 @@ def get_etf_daily(
     for attempt in range(FETCH_MAX_RETRIES):
         try:
             if is_etf:
-                if source == "sina":
+                # 腾讯无 ETF 日线接口，source=tx 时 ETF 先用新浪，无数据再试东方财富
+                if source == "sina" or source == "tx":
                     row = _get_daily_sina_etf(symbol, target_date)
+                    if row.empty and source == "tx":
+                        row = _get_daily_em_etf(symbol, target_date)
                 else:
                     row = _get_daily_em_etf(symbol, target_date)
             else:

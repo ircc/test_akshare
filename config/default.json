@@ -1,0 +1,17 @@
+{
+  "date": null,
+  "symbols": [
+    {
+      "code": "510300",
+      "name": "沪深300ETF"
+    },
+    {
+      "code": "000977",
+      "name": "浪潮信息"
+    }
+  ],
+  "output": {
+    "dir": "output",
+    "filename": "quotes_{date}.json"
+  }
+}

@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# 输出目录内容可忽略（保留 output/ 目录用 .gitkeep）
+output/*.json
+!output/.gitkeep
+
+# 环境与 IDE
+.env
+.venv/
+venv/
+.vscode/settings.json
+
+# 测试与覆盖
+.pytest_cache/
+.coverage
+htmlcov/

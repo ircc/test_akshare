@@ -2,30 +2,28 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Python: 当前脚本(默认 510300)",
+      "name": "按配置运行（config → output）",
       "type": "debugpy",
       "request": "launch",
-      "program": "${workspaceFolder}/get_etf_510300_info.py",
+      "program": "${workspaceFolder}/run.py",
+      "args": [],
       "console": "integratedTerminal",
       "cwd": "${workspaceFolder}"
     },
     {
-      "name": "Python: 指定标的与日期",
+      "name": "单标的 510300",
       "type": "debugpy",
       "request": "launch",
-      "program": "${workspaceFolder}/get_etf_510300_info.py",
-      "args": [
-        "--symbol", "510300",
-        "--date", "2025-02-07"
-      ],
+      "program": "${workspaceFolder}/run.py",
+      "args": ["--symbol", "510300", "--date", "2025-02-07"],
       "console": "integratedTerminal",
       "cwd": "${workspaceFolder}"
     },
     {
-      "name": "Python: 仅指定标的(今日)",
+      "name": "单标的（今日）",
       "type": "debugpy",
       "request": "launch",
-      "program": "${workspaceFolder}/get_etf_510300_info.py",
+      "program": "${workspaceFolder}/run.py",
       "args": ["--symbol", "159915"],
       "console": "integratedTerminal",
       "cwd": "${workspaceFolder}"

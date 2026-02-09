@@ -10,6 +10,7 @@ from .config_loader import (
     get_date,
     get_output_dir,
     get_output_filename,
+    get_source,
     get_symbols,
     load_config,
 )
@@ -34,13 +35,14 @@ def run_from_config(config_path: str = None) -> Dict[str, Any]:
     config = load_config(config_path)
     symbols = get_symbols(config)
     target_date = get_date(config)
+    source = get_source(config)
     date_str = target_date.strftime("%Y-%m-%d")
 
     results: List[Dict] = []
     for code in symbols:
         if not code:
             continue
-        info = get_etf_info(symbol=code, target_date=target_date)
+        info = get_etf_info(symbol=code, target_date=target_date, source=source)
         results.append(_serialize(info))
 
     out_dir = get_output_dir(config)
@@ -48,6 +50,7 @@ def run_from_config(config_path: str = None) -> Dict[str, Any]:
     output_file = out_dir / filename
     payload = {
         "date": date_str,
+        "source": source,
         "config_symbols": symbols,
         "results": results,
     }
@@ -56,6 +59,7 @@ def run_from_config(config_path: str = None) -> Dict[str, Any]:
 
     return {
         "date": date_str,
+        "source": source,
         "symbols": symbols,
         "results": results,
         "output_file": str(output_file),

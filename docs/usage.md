@@ -14,6 +14,7 @@
 
 ```json
 {
+  "source": "em",
   "date": null,
   "symbols": [
     { "code": "510300", "name": "沪深300ETF" },
@@ -26,6 +27,7 @@
 }
 ```
 
+- `source`：数据源，`em`（东方财富）| `sina`（新浪）| `tx`（腾讯），默认 `em`。详见 [数据源说明](sources.md)。
 - `date`：查询日期，`null` 表示当天
 - `symbols`：标的列表，可为字符串 `"510300"` 或对象 `{"code": "510300", "name": "可选名称"}`
 - `output.dir`：输出目录（相对项目根）

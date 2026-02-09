@@ -42,12 +42,13 @@ python run.py -s 159915
 
 ### 3. 配置说明
 
+- `source`：数据源 `em`（东方财富）| `sina`（新浪）| `tx`（腾讯），默认 `em`。ETF 可用 em/sina，A 股可用 em/tx。
 - `date`：查询日期，`null` 为当天
 - `symbols`：标的列表，支持 `"510300"` 或 `{"code": "510300", "name": "沪深300ETF"}`
 - `output.dir`：输出目录（默认 `output`）
 - `output.filename`：文件名，`{date}` 替换为查询日期
 
-详见 [docs/usage.md](docs/usage.md)。
+详见 [docs/usage.md](docs/usage.md)、[docs/sources.md](docs/sources.md)。
 
 ## 数据内容
 

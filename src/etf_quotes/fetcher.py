@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""获取单只 ETF/标的 的日线、成交与筹码分布。"""
+"""获取单只 ETF/标的 的日线、成交与筹码分布。支持多数据源：东方财富(em)、新浪(sina)、腾讯(tx)。"""
 import time
 from datetime import datetime, timedelta
 from typing import Optional
@@ -11,35 +11,79 @@ DEFAULT_SYMBOL = "510300"
 FETCH_MAX_RETRIES = 3
 FETCH_RETRY_DELAY = 2.5
 
+# 支持的日线数据源：em=东方财富, sina=新浪, tx=腾讯（仅 A 股）
+# ETF 日线: em, sina；A 股日线: em, tx
+SOURCES_ETF = ("em", "sina")
+SOURCES_STOCK = ("em", "tx")
+
+
+def _is_etf_symbol(code: str) -> bool:
+    """根据代码前缀判断是否为 ETF（沪 51/52/56/58，深 15/16 等）."""
+    c = (code or "").strip()
+    if len(c) < 4:
+        return False
+    return c.startswith(("51", "52", "56", "58", "15", "16", "56", "58"))
+
+
+def _to_sina_symbol(code: str) -> str:
+    """转为新浪标的代码（需 sh/sz 前缀）."""
+    c = (code or "").strip()
+    if c.startswith(("51", "52", "56", "58")):
+        return "sh" + c
+    return "sz" + c
+
+
+def _to_tx_symbol(code: str) -> str:
+    """转为腾讯 A 股代码（需 sh/sz 前缀）."""
+    c = (code or "").strip()
+    if c.startswith("6") or c.startswith("68"):
+        return "sh" + c
+    return "sz" + c
+
 
 def _date_to_str(d: datetime) -> str:
     return d.strftime("%Y%m%d")
 
 
-def get_etf_daily(symbol: str, target_date: Optional[datetime] = None) -> pd.DataFrame:
-    """获取指定日期的日线数据；无数据时返回最近交易日."""
-    if target_date is None:
-        target_date = datetime.now()
+def _normalize_row_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """统一为 日期/开盘/收盘/最高/最低/成交量/成交额/振幅/换手率，缺列填 NaN."""
+    col_map = {
+        "date": "日期",
+        "open": "开盘",
+        "close": "收盘",
+        "high": "最高",
+        "low": "最低",
+        "volume": "成交量",
+        "amount": "成交额",
+    }
+    out = pd.DataFrame()
+    for en, cn in col_map.items():
+        if en in df.columns:
+            out[cn] = df[en]
+        elif cn in df.columns:
+            out[cn] = df[cn]
+    if "成交额" not in out.columns:
+        out["成交额"] = float("nan")
+    if "振幅" not in out.columns:
+        out["振幅"] = float("nan")
+    if "换手率" not in out.columns:
+        out["换手率"] = float("nan")
+    if "日期" in out.columns:
+        out["日期"] = pd.to_datetime(out["日期"], errors="coerce").dt.strftime("%Y-%m-%d")
+    return out
+
+
+def _get_daily_em_etf(symbol: str, target_date: datetime) -> pd.DataFrame:
+    """东方财富 ETF 日线."""
     start_dt = target_date - timedelta(days=30)
     end_dt = target_date + timedelta(days=1)
-    start = _date_to_str(start_dt)
-    end = _date_to_str(end_dt)
-
-    for attempt in range(FETCH_MAX_RETRIES):
-        try:
-            df = ak.fund_etf_hist_em(
-                symbol=symbol,
-                period="daily",
-                start_date=start,
-                end_date=end,
-                adjust="",
-            )
-            break
-        except Exception as e:
-            if attempt == FETCH_MAX_RETRIES - 1:
-                raise e
-            time.sleep(FETCH_RETRY_DELAY)
-
+    df = ak.fund_etf_hist_em(
+        symbol=symbol,
+        period="daily",
+        start_date=_date_to_str(start_dt),
+        end_date=_date_to_str(end_dt),
+        adjust="",
+    )
     if df is None or df.empty:
         return pd.DataFrame()
     df["日期"] = pd.to_datetime(df["日期"]).dt.strftime("%Y-%m-%d")
@@ -47,6 +91,106 @@ def get_etf_daily(symbol: str, target_date: Optional[datetime] = None) -> pd.Dat
     row = df[df["日期"] == target_str]
     if row.empty:
         row = df.tail(1)
+    return row
+
+
+def _get_daily_sina_etf(symbol: str, target_date: datetime) -> pd.DataFrame:
+    """新浪 ETF 日线（无日期参数，取全量后按日筛选）."""
+    sina_code = _to_sina_symbol(symbol)
+    df = ak.fund_etf_hist_sina(symbol=sina_code)
+    if df is None or df.empty:
+        return pd.DataFrame()
+    df = _normalize_row_columns(df)
+    if df.empty or "日期" not in df.columns:
+        return pd.DataFrame()
+    target_str = target_date.strftime("%Y-%m-%d")
+    row = df[df["日期"] == target_str]
+    if row.empty:
+        row = df[df["日期"] <= target_str].tail(1)
+    if row.empty:
+        row = df.tail(1)
+    return row
+
+
+def _get_daily_em_stock(symbol: str, target_date: datetime) -> pd.DataFrame:
+    """东方财富 A 股日线."""
+    start_dt = target_date - timedelta(days=30)
+    end_dt = target_date + timedelta(days=1)
+    df = ak.stock_zh_a_hist(
+        symbol=symbol,
+        period="daily",
+        start_date=_date_to_str(start_dt),
+        end_date=_date_to_str(end_dt),
+        adjust="",
+    )
+    if df is None or df.empty:
+        return pd.DataFrame()
+    df["日期"] = pd.to_datetime(df["日期"], errors="coerce").dt.strftime("%Y-%m-%d")
+    target_str = target_date.strftime("%Y-%m-%d")
+    row = df[df["日期"] == target_str]
+    if row.empty:
+        row = df.tail(1)
+    return row
+
+
+def _get_daily_tx_stock(symbol: str, target_date: datetime) -> pd.DataFrame:
+    """腾讯 A 股日线（列名为英文，需统一）."""
+    tx_code = _to_tx_symbol(symbol)
+    start_dt = target_date - timedelta(days=60)
+    end_dt = target_date + timedelta(days=1)
+    df = ak.stock_zh_a_hist_tx(
+        symbol=tx_code,
+        start_date=_date_to_str(start_dt),
+        end_date=_date_to_str(end_dt),
+        adjust="",
+    )
+    if df is None or df.empty:
+        return pd.DataFrame()
+    # tx 返回 date, open, close, high, low, amount(成交量)
+    df = df.rename(columns={"date": "日期", "open": "开盘", "close": "收盘", "high": "最高", "low": "最低", "amount": "成交量"})
+    df["日期"] = pd.to_datetime(df["日期"], errors="coerce").dt.strftime("%Y-%m-%d")
+    df["成交额"] = float("nan")
+    df["振幅"] = float("nan")
+    df["换手率"] = float("nan")
+    target_str = target_date.strftime("%Y-%m-%d")
+    row = df[df["日期"] == target_str]
+    if row.empty:
+        row = df[df["日期"] <= target_str].tail(1)
+    if row.empty:
+        row = df.tail(1)
+    return row
+
+
+def get_etf_daily(
+    symbol: str,
+    target_date: Optional[datetime] = None,
+    source: str = "em",
+) -> pd.DataFrame:
+    """按数据源获取指定日期的日线（统一列名）；无数据时返回最近交易日."""
+    if target_date is None:
+        target_date = datetime.now()
+    source = (source or "em").strip().lower()
+    is_etf = _is_etf_symbol(symbol)
+    row = pd.DataFrame()
+
+    for attempt in range(FETCH_MAX_RETRIES):
+        try:
+            if is_etf:
+                if source == "sina":
+                    row = _get_daily_sina_etf(symbol, target_date)
+                else:
+                    row = _get_daily_em_etf(symbol, target_date)
+            else:
+                if source == "tx":
+                    row = _get_daily_tx_stock(symbol, target_date)
+                else:
+                    row = _get_daily_em_stock(symbol, target_date)
+            break
+        except Exception as e:
+            if attempt == FETCH_MAX_RETRIES - 1:
+                raise e
+            time.sleep(FETCH_RETRY_DELAY)
+
     return row
 
 
@@ -69,11 +213,14 @@ def get_trade_info(row: pd.DataFrame) -> dict:
         return {}
     r = row.iloc[0]
     vol = float(r.get("成交量", 0) or 0)
-    amount = float(r.get("成交额", 0) or 0)
+    amount = r.get("成交额", None)
+    amount = float(amount) if amount is not None and pd.notna(amount) else None
+    turn = r.get("换手率", None)
+    turn = float(turn) if turn is not None and pd.notna(turn) else None
     return {
         "成交量(万手)": round(vol / 10000, 4),
-        "换手率(%)": round(float(r.get("换手率", 0) or 0), 4),
-        "成交额(亿元)": round(amount / 1e8, 4),
+        "换手率(%)": round(turn, 4) if turn is not None else None,
+        "成交额(亿元)": round(amount / 1e8, 4) if amount is not None else None,
     }
 
 
@@ -90,6 +237,7 @@ def get_chip_distribution_em(
     target_date: Optional[datetime] = None,
     adjust: str = "",
 ) -> dict:
+    """筹码分布目前仅支持东方财富 stock_cyq_em."""
     try:
         df = ak.stock_cyq_em(symbol=symbol, adjust=adjust)
         if df is None or df.empty:
@@ -120,17 +268,23 @@ def get_chip_distribution_em(
         return _chip_fallback(symbol)
 
 
-def get_etf_info(symbol: str = DEFAULT_SYMBOL, target_date: Optional[datetime] = None) -> dict:
-    """获取单只标的的汇总信息（价格、成交、筹码）。"""
+def get_etf_info(
+    symbol: str = DEFAULT_SYMBOL,
+    target_date: Optional[datetime] = None,
+    source: str = "em",
+) -> dict:
+    """获取单只标的的汇总信息（价格、成交、筹码）。source: em|sina|tx."""
     if target_date is None:
         target_date = datetime.now()
+    source = (source or "em").strip().lower()
 
     try:
-        daily = get_etf_daily(symbol, target_date)
+        daily = get_etf_daily(symbol, target_date, source=source)
     except Exception as e:
         return {
             "标的代码": symbol,
             "日期": target_date.strftime("%Y-%m-%d"),
+            "数据源": source,
             "错误": "获取日线失败（已重试 %d 次）: %s" % (FETCH_MAX_RETRIES, e),
             "股票价格": {},
             "成交信息": {},
@@ -141,6 +295,7 @@ def get_etf_info(symbol: str = DEFAULT_SYMBOL, target_date: Optional[datetime] =
         return {
             "标的代码": symbol,
             "日期": target_date.strftime("%Y-%m-%d"),
+            "数据源": source,
             "错误": "未获取到日线数据，请检查日期或标的代码",
             "股票价格": {},
             "成交信息": {},
@@ -160,6 +315,7 @@ def get_etf_info(symbol: str = DEFAULT_SYMBOL, target_date: Optional[datetime] =
     return {
         "标的代码": symbol,
         "日期": actual_date,
+        "数据源": source,
         "股票价格": price,
         "成交信息": trade,
         "筹码分布情况": chip,

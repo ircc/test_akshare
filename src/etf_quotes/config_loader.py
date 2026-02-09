@@ -43,6 +43,14 @@ def get_date(config: dict) -> datetime:
     return datetime.strptime(str(d).strip()[:10], "%Y-%m-%d")
 
 
+def get_source(config: dict) -> str:
+    """数据源：em=东方财富, sina=新浪, tx=腾讯。默认 em."""
+    s = (config.get("source") or "em").strip().lower()
+    if s in ("em", "sina", "tx"):
+        return s
+    return "em"
+
+
 def get_output_dir(config: dict) -> Path:
     """输出目录，相对项目根."""
     out = config.get("output") or {}

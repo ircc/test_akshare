@@ -34,6 +34,7 @@ def main():
     parser.add_argument("--config", "-c", default=None, help="配置文件路径，默认 config/default.json")
     parser.add_argument("--symbol", "-s", default=None, help="单标的代码（与 --date 一起用时忽略 config）")
     parser.add_argument("--date", "-d", default=None, help="日期 YYYY-MM-DD，默认当天")
+    parser.add_argument("--source", default=None, help="数据源: em|sina|tx，默认 em（单标的时有效）")
     args = parser.parse_args()
 
     if args.symbol:
@@ -48,7 +49,8 @@ def main():
                 return 1
         else:
             target = datetime.now()
-        info = get_etf_info(symbol=symbol, target_date=target)
+        source = (args.source or "em").strip().lower()
+        info = get_etf_info(symbol=symbol, target_date=target, source=source)
         print(json.dumps(_serialize(info), ensure_ascii=False, indent=2))
         return 0
 
